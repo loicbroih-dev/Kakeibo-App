@@ -11,10 +11,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Locate the project folder
+        run: |
+          CONFIG=$(find . -name capacitor.config.json -not -path '*/node_modules/*' -not -path '*/android/*' | head -n 1)
+          if [ -z "$CONFIG" ]; then
+            echo "::error::capacitor.config.json introuvable : le projet n'a pas ete envoye en entier."
+            exit 1
+          fi
+          echo "APP_DIR=$(dirname "$CONFIG")" >> "$GITHUB_ENV"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - uses: actions/setup-java@v4
         with:
@@ -22,13 +30,15 @@ jobs:
           java-version: 21
 
       - name: Install dependencies
-        run: npm ci
+        working-directory: ${{ env.APP_DIR }}
+        run: npm install --no-audit --no-fund
 
       - name: Copy web app into the Android project
+        working-directory: ${{ env.APP_DIR }}
         run: npx cap sync android
 
       - name: Build debug APK
-        working-directory: android
+        working-directory: ${{ env.APP_DIR }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
@@ -37,5 +47,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Kakeibo-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APP_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
